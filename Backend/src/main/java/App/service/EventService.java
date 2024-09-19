@@ -51,7 +51,7 @@ public class EventService {
     private static final String CREDENTIALS_FILE_PATH = "/credentials.json";
     private final NetHttpTransport HTTP_TRANSPORT;
     private final ChatLanguageModel llm = OpenAiChatModel
-            .withApiKey("***REMOVED_OPENAI_API_KEY***");
+            .withApiKey("YOUR_API_KEY");
 
     private final Calendar service;
     private EventRepository eventRepository;
