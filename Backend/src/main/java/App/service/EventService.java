@@ -36,7 +36,7 @@ public class EventService {
     private static final JsonFactory JSON_FACTORY = GsonFactory.getDefaultInstance();
     private NetHttpTransport HTTP_TRANSPORT;
     private final ChatLanguageModel llm = OpenAiChatModel
-            .withApiKey("***REMOVED_OPENAI_API_KEY***");
+            .withApiKey("YOUR_API_KEY");
 
     private Calendar service;
     private final EventRepository eventRepository;
