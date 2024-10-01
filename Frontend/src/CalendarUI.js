@@ -27,7 +27,7 @@ function CalendarUI() {
                     center: 'title',
                     right: 'dayGridMonth,timeGridWeek,timeGridDay'
                 },
-                googleCalendarApiKey: '***REMOVED_GOOGLE_CALENDAR_API_KEY***',
+                googleCalendarApiKey: 'GOOGLE_CALENDAR_API_KEY',
                 events: {
                     googleCalendarId: calendarId,
                     extraParams: {
