@@ -6,7 +6,7 @@ import dev.langchain4j.service.spring.AiService;
 
 import static dev.langchain4j.service.spring.AiServiceWiringMode.EXPLICIT;
 
-@AiService(wiringMode = EXPLICIT, chatModel = "openAiChatModel", chatMemory = "shortChatMemory")
+@AiService(wiringMode = EXPLICIT, chatModel = "chatModel")
 public interface PriorityAssistant {
     String s = "You are an AI assistant designed to determine the priority of events on a scale from 0 to 10." +
     "Your task is to analyze the given event description and assign a priority based on the following criteria as a guideline:" + "\n" + "\n" +

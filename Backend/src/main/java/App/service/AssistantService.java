@@ -1,0 +1,228 @@
+package App.service;
+
+import App.auth.Owner;
+import App.calendar.CalendarStore;
+import App.calendar.DbCalendarStore;
+import App.calendar.GoogleCalendarStore;
+import App.model.AppEvent;
+import App.service.Assistants.CreationAssistant;
+import App.service.Assistants.DeletionAssistant;
+import App.service.Assistants.ParsingAssistant;
+import App.service.Assistants.PriorityAssistant;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * Routes one chat message: a parsing assistant names the intent, then a specialist handles it
+ * (create, delete, reschedule, answer about the schedule, or plain chat).
+ * Every read and write goes through the owner's own CalendarStore.
+ */
+@Service
+public class AssistantService {
+
+    private static final Logger log = LoggerFactory.getLogger(AssistantService.class);
+    private static final Duration LOOKAHEAD = Duration.ofDays(60);
+    private static final DateTimeFormatter FRIENDLY =
+            DateTimeFormatter.ofPattern("EEE MMM d, h:mm a", Locale.US);
+
+    private final ParsingAssistant parsingAssistant;
+    private final CreationAssistant creationAssistant;
+    private final DeletionAssistant deletionAssistant;
+    private final PriorityAssistant priorityAssistant;
+    private final ChatBot chatBot;
+    private final DbCalendarStore dbStore;
+    private final GoogleCalendarStore googleStore;
+
+    public AssistantService(ParsingAssistant parsingAssistant, CreationAssistant creationAssistant,
+                            DeletionAssistant deletionAssistant, PriorityAssistant priorityAssistant,
+                            ChatBot chatBot, DbCalendarStore dbStore, GoogleCalendarStore googleStore) {
+        this.parsingAssistant = parsingAssistant;
+        this.creationAssistant = creationAssistant;
+        this.deletionAssistant = deletionAssistant;
+        this.priorityAssistant = priorityAssistant;
+        this.chatBot = chatBot;
+        this.dbStore = dbStore;
+        this.googleStore = googleStore;
+    }
+
+    public CalendarStore store(Owner owner) {
+        return owner.demo() ? dbStore : googleStore;
+    }
+
+    public String handle(Owner owner, String message, ZoneId zone) {
+        String intent = parsingAssistant.chat(message).trim().toLowerCase(Locale.ROOT);
+        log.info("intent={} owner={}", intent, owner.demo() ? "demo" : "google");
+        if (intent.contains("reschedule")) {
+            return reschedule(owner, message, zone);
+        } else if (intent.contains("create")) {
+            return create(owner, message, zone);
+        } else if (intent.contains("delete")) {
+            return delete(owner, message);
+        } else if (intent.contains("schedule")) {
+            return answerAboutSchedule(owner, message, zone);
+        }
+        return chatBot.chat(owner.id(), message);
+    }
+
+    private String now(ZoneId zone) {
+        ZonedDateTime now = ZonedDateTime.now(zone);
+        return now.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, Locale.US) + ", "
+                + now.toOffsetDateTime().withNano(0) + " (time zone " + zone + ")";
+    }
+
+    String create(Owner owner, String message, ZoneId zone) {
+        String answer = creationAssistant.chat("The current time is " + now(zone) + ". " + message);
+        List<AppEvent> created = new ArrayList<>();
+        for (JsonElement element : parseEventArray(answer)) {
+            JsonObject item = element.getAsJsonObject();
+            String summary = text(item, "summary");
+            Instant end = parseTime(text(item, "endTime"));
+            Instant start = Optional.ofNullable(parseTime(text(item, "startTime"))).orElse(end);
+            if (summary == null || start == null || end == null) {
+                continue;
+            }
+            if (end.isBefore(start)) {
+                end = start;
+            }
+            boolean dynamic = Boolean.parseBoolean(text(item, "isDynamic"));
+            int priority = dynamic ? priorityOf(summary) : 10;
+            created.add(store(owner).insert(owner,
+                    new AppEvent(null, owner.id(), summary, start, end, dynamic, priority)));
+        }
+        if (created.isEmpty()) {
+            return "I couldn't work out the event's date and time. Try something like "
+                    + "\"Gym tomorrow at 6pm for an hour\".";
+        }
+        StringBuilder reply = new StringBuilder(created.size() == 1 ? "Added " : "Added these events: ");
+        for (int i = 0; i < created.size(); i++) {
+            AppEvent e = created.get(i);
+            reply.append(i == 0 ? "" : "; ").append('"').append(e.getSummary()).append("\" on ")
+                    .append(FRIENDLY.format(e.getStartTime().atZone(zone)));
+        }
+        reply.append('.');
+        String material = chatBot.chat(owner.id(), "If you can, suggest one or two useful links (YouTube, "
+                + "websites or blogs) that would help with this. If nothing would help, reply exactly n/a. "
+                + "Request: " + message);
+        if (!material.toLowerCase(Locale.ROOT).contains("n/a")) {
+            reply.append("\n\n").append(material);
+        }
+        return reply.toString();
+    }
+
+    String delete(Owner owner, String message) {
+        Optional<AppEvent> match = findEvent(owner, message);
+        if (match.isEmpty()) {
+            return "I couldn't find that event in your upcoming schedule.";
+        }
+        store(owner).delete(owner, match.get().getEventId());
+        return "Deleted \"" + match.get().getSummary() + "\".";
+    }
+
+    String reschedule(Owner owner, String message, ZoneId zone) {
+        Optional<AppEvent> match = findEvent(owner, message);
+        if (match.isEmpty()) {
+            return "I couldn't find that event in your upcoming schedule.";
+        }
+        AppEvent old = match.get();
+        String createReply = create(owner, "Reschedule this event: \"" + old.getSummary() + "\", currently "
+                + old.getStartTime().atZone(zone).toOffsetDateTime() + " to "
+                + old.getEndTime().atZone(zone).toOffsetDateTime()
+                + ". Keep its title and length unless the user says otherwise. User request: " + message, zone);
+        if (createReply.startsWith("I couldn't")) {
+            return createReply;
+        }
+        store(owner).delete(owner, old.getEventId());
+        return "Moved \"" + old.getSummary() + "\". " + createReply;
+    }
+
+    String answerAboutSchedule(Owner owner, String message, ZoneId zone) {
+        Instant now = Instant.now();
+        List<AppEvent> events = store(owner).list(owner, now.minus(Duration.ofDays(1)), now.plus(Duration.ofDays(14)));
+        StringBuilder schedule = new StringBuilder();
+        for (AppEvent e : events) {
+            schedule.append("- ").append(e.getSummary()).append(": ")
+                    .append(FRIENDLY.format(e.getStartTime().atZone(zone))).append(" to ")
+                    .append(FRIENDLY.format(e.getEndTime().atZone(zone))).append('\n');
+        }
+        return chatBot.chat(owner.id(), "Right now it is " + now(zone) + ". My schedule for the next two weeks:\n"
+                + (schedule.length() == 0 ? "(empty)\n" : schedule)
+                + "Question: " + message + "\nAnswer briefly, like a person would, without explaining your reasoning.");
+    }
+
+    /** Asks the model which event the message means, then only accepts an id that is really the owner's. */
+    private Optional<AppEvent> findEvent(Owner owner, String message) {
+        Instant now = Instant.now();
+        List<AppEvent> events = store(owner).list(owner, now.minus(Duration.ofDays(1)), now.plus(LOOKAHEAD));
+        if (events.isEmpty()) {
+            return Optional.empty();
+        }
+        JsonArray list = new JsonArray();
+        for (AppEvent e : events) {
+            JsonObject item = new JsonObject();
+            item.addProperty("eventId", e.getEventId());
+            item.addProperty("summary", e.getSummary());
+            item.addProperty("startTime", e.getStartTime().toString());
+            list.add(item);
+        }
+        String answer = deletionAssistant.chat(list + "\n" + message).trim().replace("\"", "");
+        return events.stream().filter(e -> answer.contains(e.getEventId())).findFirst();
+    }
+
+    private int priorityOf(String summary) {
+        try {
+            return Math.max(0, Math.min(10, priorityAssistant.chat(summary)));
+        } catch (RuntimeException e) {
+            log.warn("priority assistant failed: {}", e.getMessage());
+            return 5;
+        }
+    }
+
+    static JsonArray parseEventArray(String answer) {
+        int open = answer.indexOf('[');
+        int close = answer.lastIndexOf(']');
+        if (open < 0 || close <= open) {
+            return new JsonArray();
+        }
+        try {
+            return JsonParser.parseString(answer.substring(open, close + 1)).getAsJsonArray();
+        } catch (RuntimeException e) {
+            return new JsonArray();
+        }
+    }
+
+    static Instant parseTime(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(text.trim()).toInstant();
+        } catch (RuntimeException e) {
+            try {
+                return Instant.parse(text.trim());
+            } catch (RuntimeException ignored) {
+                return null;
+            }
+        }
+    }
+
+    private static String text(JsonObject item, String key) {
+        JsonElement value = item.get(key);
+        return value == null || value.isJsonNull() ? null : value.getAsString();
+    }
+}

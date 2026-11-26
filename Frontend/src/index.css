@@ -1,3 +1,41 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* FullCalendar, toned to match the rest of the app. */
+.lifesync-calendar .fc {
+  --fc-border-color: #e5e7eb;
+  --fc-button-bg-color: #ffffff;
+  --fc-button-border-color: #d1d5db;
+  --fc-button-text-color: #374151;
+  --fc-button-hover-bg-color: #eef2ff;
+  --fc-button-hover-border-color: #c7d2fe;
+  --fc-button-active-bg-color: #4f46e5;
+  --fc-button-active-border-color: #4f46e5;
+  --fc-today-bg-color: #eef2ff;
+  --fc-now-indicator-color: #ef4444;
+  font-size: 0.85rem;
+}
+.lifesync-calendar .fc .fc-button {
+  text-transform: none;
+  box-shadow: none !important;
+  font-size: 0.8rem;
+  padding: 0.3rem 0.65rem;
+}
+.lifesync-calendar .fc .fc-button-active,
+.lifesync-calendar .fc .fc-button-primary:not(:disabled).fc-button-active {
+  color: #ffffff;
+}
+.lifesync-calendar .fc .fc-toolbar-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .lifesync-calendar .fc .fc-toolbar {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+}
+.lifesync-calendar .fc .fc-timegrid-slot {
+  height: 2.1em;
+}

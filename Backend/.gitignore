@@ -4,7 +4,6 @@
 # Ignore Gradle build output directory
 build
 
-/src/main/resources
 
 # Ignore IntelliJ project files
 .idea/
