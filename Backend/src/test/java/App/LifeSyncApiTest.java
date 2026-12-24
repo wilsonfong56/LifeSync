@@ -43,7 +43,7 @@ class LifeSyncApiTest {
             if (system.contains("determine if the user intends")) return intent;
             if (system.contains("parsing tool")) return creation;
             if (system.contains("list of events as a JSON array")) return deletion;
-            if (system.contains("priority of events")) return "4";
+            if (system.contains("You move events")) return deletion;
             return chat;
         };
     }
@@ -118,6 +118,40 @@ class LifeSyncApiTest {
 
         assertThat(chat(a, "delete the standup", 200)).startsWith("{\"reply\":\"Deleted");
         assertThat(events(a)).hasSize(7);
+    }
+
+    @Test
+    void rescheduleMovesTheEventWithoutDuplicating() throws Exception {
+        String a = startDemo();
+        var first = events(a).get(0).getAsJsonObject();
+        String id = first.get("eventId").getAsString();
+        String title = first.get("summary").getAsString();
+        LocalDate friday = LocalDate.now(ZoneId.of("America/Los_Angeles")).plusDays(3);
+        script("reschedule", "[]", "Here you go: {\"eventId\":\"" + id + "\",\"startTime\":\"" + friday
+                + "T07:00:00-08:00\",\"endTime\":\"" + friday + "T08:00:00-08:00\"}", "n/a");
+
+        assertThat(chat(a, "move it to friday 7am", 200)).contains("Moved");
+        JsonArray after = events(a);
+        assertThat(after).hasSize(8);
+        long sameTitle = 0;
+        for (var e : after) {
+            var o = e.getAsJsonObject();
+            assertThat(o.get("eventId").getAsString()).isNotEqualTo(id);
+            if (o.get("summary").getAsString().equals(title)) sameTitle++;
+        }
+        assertThat(sameTitle).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
+    void rescheduleRefusesAnotherVisitorsEvent() throws Exception {
+        String a = startDemo();
+        String b = startDemo();
+        String victimId = events(b).get(0).getAsJsonObject().get("eventId").getAsString();
+        script("reschedule", "[]", "{\"eventId\":\"" + victimId + "\",\"startTime\":\"2030-01-01T07:00:00Z\"}", "n/a");
+
+        assertThat(chat(a, "move the standup", 200)).contains("couldn't find");
+        assertThat(events(a)).hasSize(8);
+        assertThat(events(b)).hasSize(8);
     }
 
     @Test

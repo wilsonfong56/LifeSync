@@ -34,8 +34,24 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> unexpected(Exception e) {
+        if (isModelRateLimit(e)) {
+            log.warn("model provider rate limit: {}", e.getMessage());
+            return body(HttpStatus.SERVICE_UNAVAILABLE,
+                    "The AI is at its free-tier limit right now. Please try again in a minute.");
+        }
         log.error("request failed", e);
         return body(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong on our side. Please try again.");
+    }
+
+    /** The model provider answered 429; its message names the limit ("Rate limit reached ..."). */
+    static boolean isModelRateLimit(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String message = t.getMessage();
+            if (message != null && (message.contains("rate_limit_exceeded") || message.contains("Rate limit reached"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static ResponseEntity<Map<String, String>> body(HttpStatus status, String message) {

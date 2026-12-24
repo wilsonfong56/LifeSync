@@ -57,7 +57,7 @@ Tests (the LLM is replaced by a scripted fake, so no key is needed): `cd Backend
 | Frontend | Vercel | Root directory `Frontend`; set `REACT_APP_API_URL` (and `REACT_APP_GOOGLE_CLIENT_ID` for Google sign-in) |
 | API | Render free web service | `render.yaml` blueprint, Docker, `Backend/Dockerfile`. Sleeps after 15 min idle; the page shows a "waking up" notice |
 | Database | Neon free Postgres | `DATABASE_URL=jdbc:postgresql://<host>/<db>?sslmode=require` plus `DATABASE_USERNAME` / `DATABASE_PASSWORD` |
-| Model | Groq free tier | `LLM_API_KEY`; `LLM_MODEL` defaults to `llama-3.3-70b-versatile` |
+| Model | Groq free tier | `LLM_API_KEY`; `LLM_MODEL` defaults to `openai/gpt-oss-120b` |
 
 Backend environment variables: see `Backend/src/main/resources/application.properties`.
 Set `ALLOWED_ORIGINS` to the Vercel URL.
