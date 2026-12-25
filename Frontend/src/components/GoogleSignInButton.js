@@ -21,7 +21,7 @@ function GoogleSignInButton({ onToken, onError, disabled }) {
     <button
       onClick={() => login()}
       disabled={disabled}
-      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white border border-gray-300 text-gray-800 px-6 py-3 rounded-full hover:bg-gray-50 transition-colors disabled:opacity-60"
+      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white border border-line text-ink px-6 py-3 rounded-xl hover:bg-hairline transition-colors disabled:opacity-60"
     >
       <svg className="h-5 w-5" viewBox="0 0 48 48" aria-hidden="true">
         <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />

@@ -2,29 +2,42 @@
 
 An AI calendar assistant: type what you need in plain English ("gym tomorrow at 6 for an hour",
 "move my study session to Friday", "what's on this week?") and it adds, moves and deletes events
-and answers questions about your schedule.
+and answers questions about your schedule. Every change is shown on your calendar first: you
+apply it with one click, and can undo it afterwards.
 
-**Try it: https://lifesync-cal.vercel.app** (demo mode needs no sign-in and gives you a private sample calendar; the free server may take about a minute to wake up). Google sign-in
-works on your real Google Calendar (open to approved testers while the app is in Google's review).
+**Try it: https://lifesync-cal.vercel.app** (demo mode needs no sign-in and gives you a private sample calendar; the free server may take about a minute to wake up).
+The code also supports Google sign-in on your real Google Calendar; the live site runs demo mode only.
 
 ## How it works
 
 ```
-message ──► ParsingAssistant ──► create ─► CreationAssistant (JSON events) ─► PriorityAssistant
-            (intent routing)  ├─ delete / reschedule ─► DeletionAssistant picks an event id
+message ──► ParsingAssistant ──► create ─► CreationAssistant (JSON events + priority)
+            (intent routing)  ├─ delete ─► DeletionAssistant picks an event id
+                              ├─ reschedule ─► RescheduleAssistant picks an event id and new times
                               ├─ schedule question ─► ChatBot with your next 2 weeks
                               └─ anything else ─► ChatBot
-                                                 │
-                         every write goes through the visitor's own CalendarStore
-                         (DbCalendarStore for demos, GoogleCalendarStore for Google users)
+                                     │
+          POST /chat returns { reply, proposal }: nothing is saved yet
+                                     │
+          POST /apply saves the proposal (or an undo) through the visitor's own CalendarStore
+          (DbCalendarStore for demos, GoogleCalendarStore for Google users) and returns
+          { reply, undo }, the change that reverses it
 ```
+
+- **Preview, apply, undo.** The chat endpoint only proposes a change; the screen draws it on the
+  calendar (new times solid amber, old times struck through) until the visitor applies or dismisses
+  it. Applying makes no model call, and the reply carries the exact change that undoes it.
+- **Two layouts, one app.** Wide screens get a week board with a command bar underneath; phones get
+  a day-by-day agenda with the input at the bottom. Fixed events are solid, ones that can move are
+  dashed.
 
 - **One calendar per visitor.** Each request resolves to an owner: a demo token (random, issued by
   the server, stored only as a hash) or a Google access token checked against Google's tokeninfo
   (it must be issued to this app and carry the calendar scope). Every query filters on that owner,
   and chat memory is kept per owner.
 - **The model never gets the last word on ids.** When the model picks an event to delete or move,
-  the server only accepts an id that is in that visitor's own upcoming events.
+  the server only accepts an id that is in that visitor's own upcoming events, and `/apply`
+  checks every id again, since the browser sends the proposal back.
 - **Time zones.** The browser sends its IANA time zone, so "tomorrow at 6" means the visitor's 6pm,
   not the server's.
 - **Free-tier friendly.** Any OpenAI-compatible model works (default: Groq's free tier). Per-visitor
@@ -32,7 +45,7 @@ message ──► ParsingAssistant ──► create ─► CreationAssistant (JS
 
 ## Stack
 
-Java 17 · Spring Boot 3 · LangChain4j · PostgreSQL (H2 locally) · React · FullCalendar · Tailwind ·
+Java 17 · Spring Boot 3 · LangChain4j · PostgreSQL (H2 locally) · React · Tailwind ·
 Google Identity Services + Calendar API
 
 ## Run locally

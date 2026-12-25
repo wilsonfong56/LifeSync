@@ -1,6 +1,7 @@
 package App;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
@@ -71,6 +72,21 @@ class LifeSyncApiTest {
                 .andExpect(status().is(expectedStatus)).andReturn().getResponse().getContentAsString();
     }
 
+    private JsonObject chatJson(String token, String message) throws Exception {
+        return JsonParser.parseString(chat(token, message, 200)).getAsJsonObject();
+    }
+
+    private String apply(String token, JsonElement change, int expectedStatus) throws Exception {
+        return mvc.perform(post("/api/v1/event/apply").header("Authorization", "Bearer " + token)
+                        .header("X-Timezone", "America/Los_Angeles")
+                        .contentType(MediaType.APPLICATION_JSON).content(change.toString()))
+                .andExpect(status().is(expectedStatus)).andReturn().getResponse().getContentAsString();
+    }
+
+    private JsonObject applyOk(String token, JsonElement change) throws Exception {
+        return JsonParser.parseString(apply(token, change, 200)).getAsJsonObject();
+    }
+
     @Test
     void eachDemoGetsItsOwnSeededCalendar() throws Exception {
         String a = startDemo();
@@ -84,18 +100,25 @@ class LifeSyncApiTest {
     }
 
     @Test
-    void createdEventIsVisibleOnlyToItsOwner() throws Exception {
+    void createIsProposedThenAppliedAndUndone() throws Exception {
         String a = startDemo();
         String b = startDemo();
         LocalDate tomorrow = LocalDate.now(ZoneId.of("America/Los_Angeles")).plusDays(1);
         script("create", "Sure! [{\"summary\":\"Piano lesson\",\"startTime\":\""
-                + tomorrow + "T17:00:00-08:00\",\"endTime\":\"" + tomorrow + "T18:00:00-08:00\",\"isDynamic\":\"true\"}]",
+                + tomorrow + "T17:00:00-08:00\",\"endTime\":\"" + tomorrow + "T18:00:00-08:00\",\"isDynamic\":\"true\",\"priority\":\"4\"}]",
                 "none", "n/a");
 
-        String reply = chat(a, "Piano lesson tomorrow 5pm", 200);
-        assertThat(reply).contains("Piano lesson");
+        JsonObject answer = chatJson(a, "Piano lesson tomorrow 5pm");
+        assertThat(answer.get("reply").getAsString()).contains("Piano lesson");
+        assertThat(events(a)).hasSize(8); // proposed, not saved
+
+        JsonObject applied = applyOk(a, answer.get("proposal"));
+        assertThat(applied.get("reply").getAsString()).startsWith("Added");
         assertThat(events(a)).hasSize(9);
         assertThat(events(b)).hasSize(8);
+
+        applyOk(a, applied.get("undo"));
+        assertThat(events(a)).hasSize(8);
     }
 
     @Test
@@ -111,13 +134,32 @@ class LifeSyncApiTest {
     }
 
     @Test
+    void applyRefusesAnotherVisitorsEvent() throws Exception {
+        String a = startDemo();
+        String b = startDemo();
+        String victimId = events(b).get(0).getAsJsonObject().get("eventId").getAsString();
+        JsonObject forged = JsonParser.parseString("{\"kind\":\"delete\",\"events\":[{\"eventId\":\"" + victimId
+                + "\",\"summary\":\"x\"}]}").getAsJsonObject();
+        assertThat(apply(a, forged, 400)).contains("no longer in your calendar");
+        JsonObject moveForged = JsonParser.parseString("{\"kind\":\"move\",\"events\":[{\"eventId\":\"" + victimId
+                + "\",\"summary\":\"x\",\"startTime\":\"2030-01-01T07:00:00Z\",\"endTime\":\"2030-01-01T08:00:00Z\"}]}").getAsJsonObject();
+        assertThat(apply(a, moveForged, 400)).contains("no longer in your calendar");
+        assertThat(events(b)).hasSize(8);
+    }
+
+    @Test
     void deleteRemovesTheOwnersMatchingEvent() throws Exception {
         String a = startDemo();
         String id = events(a).get(0).getAsJsonObject().get("eventId").getAsString();
         script("delete", "[]", "\"" + id + "\"", "n/a");
 
-        assertThat(chat(a, "delete the standup", 200)).startsWith("{\"reply\":\"Deleted");
+        JsonObject answer = chatJson(a, "delete the standup");
+        assertThat(answer.get("reply").getAsString()).startsWith("Delete");
+        assertThat(events(a)).hasSize(8);
+        JsonObject applied = applyOk(a, answer.get("proposal"));
         assertThat(events(a)).hasSize(7);
+        applyOk(a, applied.get("undo"));
+        assertThat(events(a)).hasSize(8);
     }
 
     @Test
@@ -130,7 +172,11 @@ class LifeSyncApiTest {
         script("reschedule", "[]", "Here you go: {\"eventId\":\"" + id + "\",\"startTime\":\"" + friday
                 + "T07:00:00-08:00\",\"endTime\":\"" + friday + "T08:00:00-08:00\"}", "n/a");
 
-        assertThat(chat(a, "move it to friday 7am", 200)).contains("Moved");
+        JsonObject answer = chatJson(a, "move it to friday 7am");
+        assertThat(answer.get("reply").getAsString()).startsWith("Move");
+        assertThat(events(a).toString()).contains(id); // not moved until applied
+        JsonObject applied = applyOk(a, answer.get("proposal"));
+        assertThat(applied.get("reply").getAsString()).startsWith("Moved");
         JsonArray after = events(a);
         assertThat(after).hasSize(8);
         long sameTitle = 0;
@@ -140,6 +186,8 @@ class LifeSyncApiTest {
             if (o.get("summary").getAsString().equals(title)) sameTitle++;
         }
         assertThat(sameTitle).isGreaterThanOrEqualTo(1);
+        applyOk(a, applied.get("undo"));
+        assertThat(events(a)).hasSize(8);
     }
 
     @Test

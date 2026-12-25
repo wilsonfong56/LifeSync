@@ -30,7 +30,8 @@ import java.util.Optional;
 
 /**
  * Routes one chat message: a parsing assistant names the intent, then a specialist handles it
- * (create, delete, reschedule, answer about the schedule, or plain chat). Every message costs exactly
+ * (create, delete, reschedule, answer about the schedule, or plain chat). Changes come back as a proposal
+ * that the visitor applies through {@link ChangeService}; nothing is written here. Every message costs exactly
  * two model calls, which keeps a free-tier quota (Groq: 10 requests a minute) usable.
  * Every read and write goes through the owner's own CalendarStore.
  */
@@ -66,7 +67,7 @@ public class AssistantService {
         return owner.demo() ? dbStore : googleStore;
     }
 
-    public String handle(Owner owner, String message, ZoneId zone) {
+    public Change.ChatResult handle(Owner owner, String message, ZoneId zone) {
         String intent = parsingAssistant.chat(message).trim().toLowerCase(Locale.ROOT);
         log.info("intent={} owner={}", intent, owner.demo() ? "demo" : "google");
         if (intent.contains("reschedule")) {
@@ -76,9 +77,9 @@ public class AssistantService {
         } else if (intent.contains("delete")) {
             return delete(owner, message, zone);
         } else if (intent.contains("schedule")) {
-            return answerAboutSchedule(owner, message, zone);
+            return new Change.ChatResult(answerAboutSchedule(owner, message, zone), null);
         }
-        return chatBot.chat(owner.id(), message);
+        return new Change.ChatResult(chatBot.chat(owner.id(), message), null);
     }
 
     private String now(ZoneId zone) {
@@ -87,15 +88,19 @@ public class AssistantService {
                 + now.toOffsetDateTime().withNano(0) + " (time zone " + zone + ")";
     }
 
-    String create(Owner owner, String message, ZoneId zone) {
+    /** Proposes the events in the message; nothing is saved until the visitor applies it. */
+    Change.ChatResult create(Owner owner, String message, ZoneId zone) {
         String answer = creationAssistant.chat("The current time is " + now(zone) + ". " + message);
-        List<AppEvent> created = new ArrayList<>();
+        List<Change.EventView> drafts = new ArrayList<>();
         for (JsonElement element : parseEventArray(answer)) {
+            if (!element.isJsonObject()) {
+                continue;
+            }
             JsonObject item = element.getAsJsonObject();
             String summary = text(item, "summary");
             Instant end = parseTime(text(item, "endTime"));
             Instant start = Optional.ofNullable(parseTime(text(item, "startTime"))).orElse(end);
-            if (summary == null || start == null || end == null) {
+            if (summary == null || summary.isBlank() || start == null || end == null) {
                 continue;
             }
             if (end.isBefore(start)) {
@@ -103,37 +108,37 @@ public class AssistantService {
             }
             boolean dynamic = Boolean.parseBoolean(text(item, "isDynamic"));
             int priority = dynamic ? priorityOf(text(item, "priority")) : 10;
-            created.add(store(owner).insert(owner,
-                    new AppEvent(null, owner.id(), summary, start, end, dynamic, priority)));
+            drafts.add(new Change.EventView(null, summary.trim(), start, end, dynamic, priority));
         }
-        if (created.isEmpty()) {
-            return "I couldn't work out the event's date and time. Try something like "
-                    + "\"Gym tomorrow at 6pm for an hour\".";
+        if (drafts.isEmpty()) {
+            return new Change.ChatResult("I couldn't work out the event's date and time. Try something like "
+                    + "\"Gym tomorrow at 6pm for an hour\".", null);
         }
-        StringBuilder reply = new StringBuilder(created.size() == 1 ? "Added " : "Added these events: ");
-        for (int i = 0; i < created.size(); i++) {
-            AppEvent e = created.get(i);
-            reply.append(i == 0 ? "" : "; ").append('"').append(e.getSummary()).append("\" on ")
-                    .append(FRIENDLY.format(e.getStartTime().atZone(zone)));
+        StringBuilder reply = new StringBuilder(drafts.size() == 1 ? "Add " : "Add these events: ");
+        for (int i = 0; i < drafts.size(); i++) {
+            Change.EventView e = drafts.get(i);
+            reply.append(i == 0 ? "" : "; ").append('"').append(e.summary()).append("\" on ")
+                    .append(FRIENDLY.format(e.startTime().atZone(zone)));
         }
-        reply.append('.');
-        return reply.toString();
+        reply.append('?');
+        return new Change.ChatResult(reply.toString(), new Change("create", drafts, null));
     }
 
-    String delete(Owner owner, String message, ZoneId zone) {
+    Change.ChatResult delete(Owner owner, String message, ZoneId zone) {
         Optional<AppEvent> match = findEvent(owner, message, zone);
         if (match.isEmpty()) {
-            return "I couldn't find that event in your upcoming schedule.";
+            return new Change.ChatResult("I couldn't find that event in your upcoming schedule.", null);
         }
-        store(owner).delete(owner, match.get().getEventId());
-        return "Deleted \"" + match.get().getSummary() + "\".";
+        AppEvent e = match.get();
+        return new Change.ChatResult("Delete \"" + e.getSummary() + "\" on " + FRIENDLY.format(e.getStartTime().atZone(zone)) + "?",
+                new Change("delete", List.of(ChangeService.view(e)), null));
     }
 
     /** One model call picks the event and its new times; the id must be one of the owner's events. */
-    String reschedule(Owner owner, String message, ZoneId zone) {
+    Change.ChatResult reschedule(Owner owner, String message, ZoneId zone) {
         List<AppEvent> events = upcoming(owner);
         if (events.isEmpty()) {
-            return "I couldn't find that event in your upcoming schedule.";
+            return new Change.ChatResult("I couldn't find that event in your upcoming schedule.", null);
         }
         String answer = rescheduleAssistant.chat("The current time is " + now(zone) + ".\n"
                 + eventList(events, zone) + "\n" + message);
@@ -141,21 +146,22 @@ public class AssistantService {
         String id = choice == null ? null : text(choice, "eventId");
         Optional<AppEvent> match = events.stream().filter(e -> e.getEventId().equals(id)).findFirst();
         if (match.isEmpty()) {
-            return "I couldn't find that event in your upcoming schedule.";
+            return new Change.ChatResult("I couldn't find that event in your upcoming schedule.", null);
         }
         AppEvent old = match.get();
         Instant start = parseTime(text(choice, "startTime"));
         Instant end = parseTime(text(choice, "endTime"));
         if (start == null) {
-            return "I couldn't work out the new time. Try something like \"Move the gym to Friday at 7am\".";
+            return new Change.ChatResult("I couldn't work out the new time. Try something like \"Move the gym to Friday at 7am\".", null);
         }
         if (end == null || end.isBefore(start)) {
             end = start.plus(Duration.between(old.getStartTime(), old.getEndTime()));
         }
-        store(owner).insert(owner, new AppEvent(null, owner.id(), old.getSummary(), start, end,
-                old.isDynamic(), old.getPriority()));
-        store(owner).delete(owner, old.getEventId());
-        return "Moved \"" + old.getSummary() + "\" to " + FRIENDLY.format(start.atZone(zone)) + ".";
+        Change.EventView previous = ChangeService.view(old);
+        Change.EventView next = new Change.EventView(old.getEventId(), old.getSummary(), start, end,
+                old.isDynamic(), old.getPriority());
+        return new Change.ChatResult("Move \"" + old.getSummary() + "\" to " + FRIENDLY.format(start.atZone(zone)) + "?",
+                new Change("move", List.of(next), previous));
     }
 
     String answerAboutSchedule(Owner owner, String message, ZoneId zone) {

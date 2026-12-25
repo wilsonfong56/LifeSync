@@ -4,6 +4,8 @@ import App.auth.Owner;
 import App.auth.OwnerResolver;
 import App.model.AppEvent;
 import App.service.AssistantService;
+import App.service.Change;
+import App.service.ChangeService;
 import App.service.RateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
@@ -23,15 +25,16 @@ public class EventController {
     private final OwnerResolver owners;
     private final AssistantService assistant;
     private final RateLimiter limiter;
+    private final ChangeService changes;
 
-    public EventController(OwnerResolver owners, AssistantService assistant, RateLimiter limiter) {
+    public EventController(OwnerResolver owners, AssistantService assistant, RateLimiter limiter, ChangeService changes) {
         this.owners = owners;
         this.assistant = assistant;
         this.limiter = limiter;
+        this.changes = changes;
     }
 
     public record ChatRequest(String message) {}
-    public record ChatReply(String reply) {}
 
     @GetMapping
     public List<AppEvent> list(@RequestHeader(value = "Authorization", required = false) String auth,
@@ -47,7 +50,7 @@ public class EventController {
     }
 
     @PostMapping("/chat")
-    public ChatReply chat(@RequestHeader(value = "Authorization", required = false) String auth,
+    public Change.ChatResult chat(@RequestHeader(value = "Authorization", required = false) String auth,
                           @RequestHeader(value = "X-Timezone", required = false) String timezone,
                           @RequestBody ChatRequest request, HttpServletRequest http) {
         Owner owner = owners.resolve(auth);
@@ -59,7 +62,16 @@ public class EventController {
             throw new IllegalArgumentException("Please keep messages under " + MAX_MESSAGE_LENGTH + " characters.");
         }
         limiter.checkMessage(owner.id(), clientIp(http));
-        return new ChatReply(assistant.handle(owner, message, zone(timezone)));
+        return assistant.handle(owner, message, zone(timezone));
+    }
+
+    /** Applies a change the assistant proposed (or an undo). No model call, so it skips the message limit. */
+    @PostMapping("/apply")
+    public Change.Applied apply(@RequestHeader(value = "Authorization", required = false) String auth,
+                                @RequestHeader(value = "X-Timezone", required = false) String timezone,
+                                @RequestBody Change change) {
+        Owner owner = owners.resolve(auth);
+        return changes.apply(owner, change, zone(timezone));
     }
 
     @PostMapping("/reminders")

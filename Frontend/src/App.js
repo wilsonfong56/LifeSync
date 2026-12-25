@@ -9,7 +9,7 @@ const FEATURES = [
   {
     icon: MessageSquare,
     title: "Plain-English scheduling",
-    text: "\"Gym tomorrow at 6 for an hour\" or \"move my study session to Friday\" becomes a real calendar change.",
+    text: "\"Gym tomorrow at 6 for an hour\" or \"move my study session to Friday\" becomes a change you see on your calendar before it's saved.",
   },
   {
     icon: Bot,
@@ -27,7 +27,7 @@ const STEPS = [
   ["Intent", "A routing assistant reads your message and decides: create, delete, reschedule, a question about your schedule, or chat."],
   ["Specialist", "A specialist assistant for that intent extracts the events as structured JSON (title, start, end, flexible or fixed)."],
   ["Checks", "The server validates every time and every event id against your own calendar before it writes anything."],
-  ["Calendar", "The change lands in your demo calendar or your Google Calendar, and the view refreshes."],
+  ["Preview", "The proposed change appears on your calendar. Apply it with one click, or undo it afterwards."],
 ];
 
 function App() {
@@ -69,16 +69,14 @@ function App() {
   const showGoogle = GOOGLE_CLIENT_ID && server.googleSignIn;
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-indigo-50/60 to-white">
+    <div className="min-h-screen bg-paper text-ink">
       <Header />
       <main className="max-w-6xl mx-auto px-4 sm:px-6">
         <section className="pt-16 pb-12 md:pt-24 text-center">
-          <h1 className="text-4xl md:text-6xl font-bold mb-5 tracking-tight">
-            <span className="bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
-              Your calendar, by conversation
-            </span>
+          <h1 className="text-4xl md:text-6xl font-extrabold mb-5 tracking-tight">
+            Your calendar, by conversation
           </h1>
-          <p className="text-lg md:text-xl text-gray-600 mb-10 max-w-2xl mx-auto">
+          <p className="text-lg md:text-xl text-muted mb-10 max-w-2xl mx-auto">
             LifeSync is an AI scheduling assistant. Tell it what you need in plain English and it adds,
             moves and deletes events, and answers questions about your week.
           </p>
@@ -87,7 +85,7 @@ function App() {
             <button
               onClick={startDemo}
               disabled={!ready || busy}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-indigo-600 text-white px-7 py-3 rounded-full hover:bg-indigo-700 transition-colors disabled:opacity-60 font-medium"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-ink text-white px-7 py-3 rounded-xl hover:bg-fixed transition-colors disabled:opacity-60 font-medium"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               Try the demo
@@ -97,7 +95,7 @@ function App() {
             )}
           </div>
 
-          <div className="mt-5 min-h-[3rem] text-sm text-gray-500 max-w-xl mx-auto">
+          <div className="mt-5 min-h-[3rem] text-sm text-muted max-w-xl mx-auto">
             {server.state === "waking" && (
               <p className="inline-flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -105,46 +103,46 @@ function App() {
                 hosting that sleeps when idle, so the first visit can take up to a minute.
               </p>
             )}
-            {server.state === "down" && <p className="text-red-600">{server.message}</p>}
+            {server.state === "down" && <p className="text-[#B42318]">{server.message}</p>}
             {ready && (
               <p>
                 The demo needs no sign-in: you get a private sample calendar, kept for 7 days.
                 {showGoogle && " Google sign-in is open to approved testers while the app is in Google's review."}
               </p>
             )}
-            {error && <p className="text-red-600 mt-2">{error}</p>}
+            {error && <p className="text-[#B42318] mt-2">{error}</p>}
           </div>
         </section>
 
         <section className="grid md:grid-cols-3 gap-6 pb-16">
           {FEATURES.map(({ icon: Icon, title, text }) => (
-            <div key={title} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-              <Icon className="h-10 w-10 text-indigo-600 mb-4" />
+            <div key={title} className="bg-white p-6 rounded-2xl border border-line">
+              <Icon className="h-10 w-10 text-flex mb-4" />
               <h3 className="text-lg font-semibold mb-2">{title}</h3>
-              <p className="text-gray-600 text-sm leading-relaxed">{text}</p>
+              <p className="text-muted text-sm leading-relaxed">{text}</p>
             </div>
           ))}
         </section>
 
         <section className="pb-20">
           <div className="flex items-center gap-2 mb-6">
-            <RouteIcon className="h-5 w-5 text-indigo-600" />
+            <RouteIcon className="h-5 w-5 text-flex" />
             <h2 className="text-2xl font-bold">How it works</h2>
           </div>
           <ol className="grid md:grid-cols-4 gap-4">
             {STEPS.map(([title, text], i) => (
-              <li key={title} className="bg-white rounded-2xl border border-gray-100 p-5">
-                <div className="text-xs font-semibold text-indigo-600 mb-1">Step {i + 1}</div>
+              <li key={title} className="bg-white rounded-2xl border border-line p-5">
+                <div className="text-xs font-semibold text-flex mb-1">Step {i + 1}</div>
                 <div className="font-semibold mb-1">{title}</div>
-                <p className="text-sm text-gray-600 leading-relaxed">{text}</p>
+                <p className="text-sm text-muted leading-relaxed">{text}</p>
               </li>
             ))}
           </ol>
-          <p className="mt-6 text-sm text-gray-500 flex items-start gap-2">
-            <ShieldCheck className="h-4 w-4 mt-0.5 shrink-0 text-indigo-600" />
+          <p className="mt-6 text-sm text-muted flex items-start gap-2">
+            <ShieldCheck className="h-4 w-4 mt-0.5 shrink-0 text-flex" />
             Built with Spring Boot, LangChain4j, React and PostgreSQL. Every visitor's calendar and chat history are
             kept separate on the server.{" "}
-            <a href={GITHUB_URL} className="underline hover:text-indigo-600" target="_blank" rel="noreferrer">
+            <a href={GITHUB_URL} className="underline hover:text-flex" target="_blank" rel="noreferrer">
               Read the source
             </a>
           </p>
