@@ -11,7 +11,7 @@
 
 ## How to update
 
-- **API:** push to `main`; Render rebuilds automatically (a few minutes for the Gradle build).
+- **API:** push to `main`, then deploy it by hand: `render deploys create srv-dcmukffb9u1s73adic3g --commit $(git rev-parse HEAD) --wait --confirm` (a few minutes for the Gradle build). The service was created from the CLI without Render's GitHub app, so a push does NOT trigger a deploy (checked 2026-12-24). Deploy the API before the website when both change, since the website calls the new endpoints.
 - **Website:** `cd Frontend && npx vercel deploy --prod`. `REACT_APP_API_URL` is set in the Vercel project's
   production environment, so a plain deploy builds against the Render API.
 - **Settings:** Render environment variables: `ALLOWED_ORIGINS` must list the website address
