@@ -31,8 +31,8 @@ message ──► ParsingAssistant ──► create ─► CreationAssistant (JS
   a day-by-day agenda with the input at the bottom. Fixed events are solid, ones that can move are
   dashed.
 
-- **One calendar per visitor.** Each request resolves to an owner: a demo token (random, issued by
-  the server, stored only as a hash) or a Google access token checked against Google's tokeninfo
+- **One calendar per visitor.** Each request resolves to an owner: a demo token (random, signed by
+  the server so made-up tokens are refused, stored only as a hash) or a Google access token checked against Google's tokeninfo
   (it must be issued to this app and carry the calendar scope). Every query filters on that owner,
   and chat memory is kept per owner.
 - **The model never gets the last word on ids.** When the model picks an event to delete or move,
@@ -41,7 +41,8 @@ message ──► ParsingAssistant ──► create ─► CreationAssistant (JS
 - **Time zones.** The browser sends its IANA time zone, so "tomorrow at 6" means the visitor's 6pm,
   not the server's.
 - **Free-tier friendly.** Any OpenAI-compatible model works (default: Groq's free tier). Per-visitor
-  and per-network hourly limits plus a daily total protect the quota; demo data is deleted after 7 days.
+  and per-network hourly limits plus daily totals (AI messages, new demos) protect the quota and the
+  database; demo data is deleted after 7 days.
 
 ## Stack
 

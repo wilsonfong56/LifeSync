@@ -65,12 +65,13 @@ public class EventController {
         return assistant.handle(owner, message, zone(timezone));
     }
 
-    /** Applies a change the assistant proposed (or an undo). No model call, so it skips the message limit. */
+    /** Applies a change the assistant proposed (or an undo). No model call, so it has its own, looser limit. */
     @PostMapping("/apply")
     public Change.Applied apply(@RequestHeader(value = "Authorization", required = false) String auth,
                                 @RequestHeader(value = "X-Timezone", required = false) String timezone,
-                                @RequestBody Change change) {
+                                @RequestBody Change change, HttpServletRequest http) {
         Owner owner = owners.resolve(auth);
+        limiter.checkChange(owner.id(), clientIp(http));
         return changes.apply(owner, change, zone(timezone));
     }
 
@@ -90,8 +91,18 @@ public class EventController {
         }
     }
 
-    /** Hosts like Render put the visitor's address first in X-Forwarded-For. */
+    /**
+     * The visitor's address, for rate limits. X-Forwarded-For is NOT trusted first: Render keeps whatever
+     * the client sent and appends to it, so its first entry can be forged (checked 2026-12-25). Render sits
+     * behind Cloudflare, which overwrites True-Client-IP / CF-Connecting-IP with the real address.
+     */
     static String clientIp(HttpServletRequest http) {
+        for (String header : new String[] {"True-Client-IP", "CF-Connecting-IP"}) {
+            String value = http.getHeader(header);
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
         String forwarded = http.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank()) {
             return forwarded.split(",")[0].trim();

@@ -26,12 +26,27 @@
   site at 45 messages a day (`MESSAGES_PER_DAY_TOTAL`).
 - Demo calendars are deleted after 7 days.
 
+## Security and cost (checked 2026-12-25)
+
+- **No surprise bills:** Vercel is on Hobby, Neon on the free plan with no billing account, the Render
+  service on the free instance type (free services are suspended at their limits, not billed), and
+  the Groq key on the free tier (no card; over the limit it answers 429). Adding a card to Groq or
+  Render, or switching the Render service to a paid instance type, is what would change that.
+- **Abuse limits:** 45 AI messages a day in total, 30 an hour per visitor; 10 new demos an hour per
+  network and 300 a day in total; 60 applied changes an hour per visitor; 200 events per demo.
+- **Client IP:** rate limits read `True-Client-IP` / `CF-Connecting-IP` (set by Cloudflare in front of
+  Render). The first `X-Forwarded-For` entry is whatever the client sent, so it is only a fallback.
+- **Old history:** commits from before the history rewrite (e.g. `6c7472f`, with a 2024 Google OAuth
+  token file and a localhost database password) are still served by GitHub by commit id until GitHub
+  support purges them.
+
 ## Environment variables
 
 All backend settings are listed in `Backend/src/main/resources/application.properties`. The ones
 the live API needs: `DATABASE_URL` (`jdbc:postgresql://<host>/<db>?sslmode=require`),
 `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `LLM_API_KEY`, `LLM_MODEL` (defaults to
-`openai/gpt-oss-120b`) and `ALLOWED_ORIGINS`. The website needs `REACT_APP_API_URL`.
+`openai/gpt-oss-120b`), `ALLOWED_ORIGINS` and `DEMO_TOKEN_SECRET` (signs demo sessions; any random
+32+ character string; changing it ends every open demo). The website needs `REACT_APP_API_URL`.
 `render.yaml` and `Backend/Dockerfile` describe the API service.
 
 ## Turning on Google sign-in (not enabled on the live site)

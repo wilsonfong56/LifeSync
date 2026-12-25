@@ -5,6 +5,8 @@ import com.google.gson.JsonParser;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -23,8 +25,10 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Turns the Authorization header into an Owner.
  *
- * Demo tokens ("demo_" + 32 random bytes) are issued by the server and never stored: the owner
- * id is a hash of the token, so only whoever holds the token can reach that calendar.
+ * Demo tokens are issued by the server and never stored: "demo_" + 24 random bytes + "." + an HMAC
+ * of those bytes under DEMO_TOKEN_SECRET. A token the server did not sign is refused, so nobody can
+ * mint calendars without going through the rate-limited demo endpoint. The owner id is a hash of the
+ * token, so only whoever holds the token can reach that calendar.
  *
  * Anything else is treated as a Google access token and checked with Google's tokeninfo
  * endpoint: it must be live, issued to THIS app's client id (so a token minted for another
@@ -37,14 +41,23 @@ public class OwnerResolver {
     private static final String CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 
     private final String googleClientId;
+    private final byte[] demoSecret;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final SecureRandom random = new SecureRandom();
     private final Map<String, CachedGoogleOwner> googleCache = new ConcurrentHashMap<>();
 
     private record CachedGoogleOwner(String ownerId, Instant expiresAt) {}
 
-    public OwnerResolver(@Value("${lifesync.google.client-id}") String googleClientId) {
+    public OwnerResolver(@Value("${lifesync.google.client-id}") String googleClientId,
+                         @Value("${lifesync.demo-token-secret}") String demoSecret) {
         this.googleClientId = googleClientId;
+        if (demoSecret.length() >= 32) {
+            this.demoSecret = demoSecret.getBytes(StandardCharsets.UTF_8);
+        } else {
+            // Local runs and tests: a random key, so demo sessions end when the server restarts.
+            this.demoSecret = new byte[32];
+            random.nextBytes(this.demoSecret);
+        }
     }
 
     public boolean googleEnabled() {
@@ -52,9 +65,31 @@ public class OwnerResolver {
     }
 
     public String newDemoToken() {
-        byte[] bytes = new byte[32];
+        byte[] bytes = new byte[24];
         random.nextBytes(bytes);
-        return DEMO_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String id = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return DEMO_PREFIX + id + "." + sign(id);
+    }
+
+    private boolean validDemoToken(String token) {
+        String body = token.substring(DEMO_PREFIX.length());
+        int dot = body.indexOf('.');
+        if (dot <= 0 || body.length() > 200) {
+            return false;
+        }
+        byte[] expected = sign(body.substring(0, dot)).getBytes(StandardCharsets.UTF_8);
+        byte[] given = body.substring(dot + 1).getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(expected, given);
+    }
+
+    private String sign(String id) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(demoSecret, "HmacSHA256"));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(id.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     public Owner resolve(String authorizationHeader) {
@@ -63,8 +98,8 @@ public class OwnerResolver {
         }
         String token = authorizationHeader.substring("Bearer ".length()).trim();
         if (token.startsWith(DEMO_PREFIX)) {
-            if (token.length() < 40) {
-                throw new UnauthorizedException("Invalid demo session.");
+            if (!validDemoToken(token)) {
+                throw new UnauthorizedException("This demo session has ended. Start a new demo.");
             }
             return Owner.demo("demo:" + sha256(token).substring(0, 40));
         }

@@ -134,6 +134,25 @@ class LifeSyncApiTest {
     }
 
     @Test
+    void madeUpDemoTokensAreRefused() throws Exception {
+        String real = startDemo();
+        for (String forged : new String[] {
+                "demo_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                real.substring(0, real.indexOf('.')) + ".AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                real + "x"}) {
+            mvc.perform(get("/api/v1/event").header("Authorization", "Bearer " + forged))
+                    .andExpect(status().isUnauthorized());
+        }
+        assertThat(events(real)).hasSize(8);
+    }
+
+    @Test
+    void unknownPathsAre404NotErrors() throws Exception {
+        mvc.perform(get("/actuator/env")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/event/apply")).andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
     void applyRefusesAnotherVisitorsEvent() throws Exception {
         String a = startDemo();
         String b = startDemo();

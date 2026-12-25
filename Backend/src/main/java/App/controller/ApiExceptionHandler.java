@@ -32,6 +32,16 @@ public class ApiExceptionHandler {
         return body(HttpStatus.BAD_REQUEST, "That request wasn't valid.");
     }
 
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<Map<String, String>> notFound(Exception e) {
+        return body(HttpStatus.NOT_FOUND, "Not found.");
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Map<String, String>> wrongMethod(Exception e) {
+        return body(HttpStatus.METHOD_NOT_ALLOWED, "Not allowed.");
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException e) {
         return body(HttpStatus.BAD_REQUEST, e.getMessage());
