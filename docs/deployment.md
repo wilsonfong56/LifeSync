@@ -26,6 +26,25 @@
   site at 45 messages a day (`MESSAGES_PER_DAY_TOTAL`).
 - Demo calendars are deleted after 7 days.
 
+## Environment variables
+
+All backend settings are listed in `Backend/src/main/resources/application.properties`. The ones
+the live API needs: `DATABASE_URL` (`jdbc:postgresql://<host>/<db>?sslmode=require`),
+`DATABASE_USERNAME`, `DATABASE_PASSWORD`, `LLM_API_KEY`, `LLM_MODEL` (defaults to
+`openai/gpt-oss-120b`) and `ALLOWED_ORIGINS`. The website needs `REACT_APP_API_URL`.
+`render.yaml` and `Backend/Dockerfile` describe the API service.
+
+## Turning on Google sign-in (not enabled on the live site)
+
+1. Google Cloud console → APIs & Services → enable the **Google Calendar API**.
+2. OAuth consent screen: External, add the scopes `openid` and `.../auth/calendar.events`, and add
+   test users. Until Google verifies the app, users see an "unverified app" screen and there is a
+   lifetime cap of 100 users.
+3. Credentials → OAuth client ID → Web application; add the website address (and
+   `http://localhost:3000`) as authorized JavaScript origins.
+4. Put the client id in `GOOGLE_CLIENT_ID` (Render) and `REACT_APP_GOOGLE_CLIENT_ID` (Vercel), then
+   redeploy both.
+
 ## How it relates
 
 `Frontend` calls the `Backend` API only; the API is the only thing that talks to the database and the model.

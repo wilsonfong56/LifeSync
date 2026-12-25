@@ -63,24 +63,8 @@ npm start
 
 Tests (the LLM is replaced by a scripted fake, so no key is needed): `cd Backend && ./gradlew test`.
 
-## Deploy for free
+## How it's hosted
 
-| Part | Host | Notes |
-|---|---|---|
-| Frontend | Vercel | Root directory `Frontend`; set `REACT_APP_API_URL` (and `REACT_APP_GOOGLE_CLIENT_ID` for Google sign-in) |
-| API | Render free web service | `render.yaml` blueprint, Docker, `Backend/Dockerfile`. Sleeps after 15 min idle; the page shows a "waking up" notice |
-| Database | Neon free Postgres | `DATABASE_URL=jdbc:postgresql://<host>/<db>?sslmode=require` plus `DATABASE_USERNAME` / `DATABASE_PASSWORD` |
-| Model | Groq free tier | `LLM_API_KEY`; `LLM_MODEL` defaults to `openai/gpt-oss-120b` |
-
-Backend environment variables: see `Backend/src/main/resources/application.properties`.
-Set `ALLOWED_ORIGINS` to the Vercel URL.
-
-### Optional: Google sign-in
-
-1. Google Cloud console → APIs & Services → enable the **Google Calendar API**.
-2. OAuth consent screen: External, add the scopes `openid` and `.../auth/calendar.events`, and add
-   yourself (and anyone else) as test users. Until Google verifies the app, users see an
-   "unverified app" screen and there is a lifetime cap of 100 users.
-3. Credentials → OAuth client ID → Web application; add the Vercel URL (and `http://localhost:3000`)
-   as authorized JavaScript origins.
-4. Put the client id in `GOOGLE_CLIENT_ID` (Render) and `REACT_APP_GOOGLE_CLIENT_ID` (Vercel).
+The live demo runs entirely on free tiers: the website on Vercel, the API on Render (it sleeps
+after 15 minutes idle, so the first visit can take about a minute), the database on Neon Postgres,
+and the model on Groq. Details are in [docs/deployment.md](docs/deployment.md).
