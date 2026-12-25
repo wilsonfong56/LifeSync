@@ -4,7 +4,7 @@
 
 | Part | Where | Address |
 |---|---|---|
-| Website (React) | Vercel project `lifesync`, root `Frontend` | https://lifesync-rust-seven.vercel.app |
+| Website (React) | Vercel project `lifesync`, root `Frontend` | https://lifesync-cal.vercel.app (also lifesync-rust-seven.vercel.app) |
 | API (Spring Boot, Docker) | Render free web service `lifesync-api`, Oregon, root `Backend`, branch `main` | https://lifesync-api-exh6.onrender.com |
 | Database | Neon free Postgres, project `lifesync`, AWS us-west-2 | set through `DATABASE_URL` / `DATABASE_USERNAME` / `DATABASE_PASSWORD` on Render |
 | Model | Groq, `openai/gpt-oss-120b` | `LLM_API_KEY` on Render |

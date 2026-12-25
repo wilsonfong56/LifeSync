@@ -4,7 +4,7 @@ An AI calendar assistant: type what you need in plain English ("gym tomorrow at 
 "move my study session to Friday", "what's on this week?") and it adds, moves and deletes events
 and answers questions about your schedule.
 
-**Try it: https://lifesync-rust-seven.vercel.app** (demo mode needs no sign-in and gives you a private sample calendar; the free server may take about a minute to wake up). Google sign-in
+**Try it: https://lifesync-cal.vercel.app** (demo mode needs no sign-in and gives you a private sample calendar; the free server may take about a minute to wake up). Google sign-in
 works on your real Google Calendar (open to approved testers while the app is in Google's review).
 
 ## How it works
