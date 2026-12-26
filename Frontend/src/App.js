@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bot, Calendar, Loader2, MessageSquare, Route as RouteIcon, ShieldCheck } from "lucide-react";
+import { Bot, Loader2, Undo2, MessageSquare, Route as RouteIcon, ShieldCheck } from "lucide-react";
 import Header from "./components/Header/Header";
 import GoogleSignInButton from "./components/GoogleSignInButton";
 import { api, GITHUB_URL, GOOGLE_CLIENT_ID, saveSession, waitForServer } from "./lib/api";
@@ -9,7 +9,7 @@ const FEATURES = [
   {
     icon: MessageSquare,
     title: "Plain-English scheduling",
-    text: "\"Gym tomorrow at 6 for an hour\" or \"move my study session to Friday\" becomes a change you see on your calendar before it's saved.",
+    text: "\"Gym tomorrow at 6 for an hour\" or \"move my study session to Friday\" becomes a calendar change.",
   },
   {
     icon: Bot,
@@ -17,9 +17,9 @@ const FEATURES = [
     text: "Each event is labelled fixed (meetings, appointments) or flexible (gym, study) and given a priority.",
   },
   {
-    icon: Calendar,
-    title: "Google Calendar sync",
-    text: "Sign in with Google to work on your real calendar, or try the demo with a sample week.",
+    icon: Undo2,
+    title: "Preview, then apply",
+    text: "Every change shows up on your calendar first. Apply it with one click, or undo it afterwards.",
   },
 ];
 

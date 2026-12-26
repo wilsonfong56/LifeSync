@@ -1,12 +1,21 @@
 # LifeSync
 
-An AI calendar assistant: type what you need in plain English ("gym tomorrow at 6 for an hour",
-"move my study session to Friday", "what's on this week?") and it adds, moves and deletes events
-and answers questions about your schedule. Every change is shown on your calendar first: you
-apply it with one click, and can undo it afterwards.
+An AI calendar assistant you talk to in plain English: "gym tomorrow at 6 for an hour", "move my
+study session to Friday", "what's on this week?".
 
-**Try it: https://lifesync-cal.vercel.app** (demo mode needs no sign-in and gives you a private sample calendar; the free server may take about a minute to wake up).
-The code also supports Google sign-in on your real Google Calendar; the live site runs demo mode only.
+**Try it: https://lifesync-cal.vercel.app** (no sign-in: you get a private sample week; the free
+server can take about a minute to wake up)
+
+## What this project shows
+
+- **An AI agent that changes real data safely.** The model only proposes a change. It appears on the
+  calendar first, the visitor applies it with one click, and every applied change can be undone.
+- **The server has the last word, not the model.** Every event the model picks, and every change the
+  browser sends back, is checked against that visitor's own calendar before anything is written.
+- **An AI app on free tiers with no surprise bills.** Two model calls per message, daily caps,
+  signed demo sessions and per-network limits keep it inside Groq's, Render's and Neon's free plans.
+- **Tested without a live model.** A scripted fake model drives the API tests, so they are fast and
+  need no key.
 
 ## How it works
 
